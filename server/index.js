@@ -1,31 +1,57 @@
-const express = require('express');
-const cors = require('cors');
-const mongoose = require('mongoose');
-const dotenv = require('dotenv');
-const tasksRouter = require('./routes/tasks');
+import express from 'express';
+import cors from 'cors';
+import dotenv from 'dotenv';
+import taskRoutes from './routes/tasks.js';
+import db from './database/db.js';
 
 dotenv.config();
 
 const app = express();
-const PORT = process.env.PORT || 4000;
-const MONGODB_URI = process.env.MONGODB_URI || 'mongodb://localhost:27017/todo_app';
+const PORT = process.env.PORT || 3000;
 
-// Middlewares
+// Middleware
 app.use(cors());
 app.use(express.json());
+app.use(express.urlencoded({ extended: true }));
 
-// Routes
-app.use('/tasks', tasksRouter);
+// Rutas
+app.use('/api/tasks', taskRoutes);
 
-app.get('/', (req, res) => res.send({ message: 'API de Lista de Tareas' }));
-
-// Connect to MongoDB and start server
-mongoose.connect(MONGODB_URI, { useNewUrlParser: true, useUnifiedTopology: true })
-  .then(() => {
-    console.log('Conectado a MongoDB');
-    app.listen(PORT, () => console.log(`Servidor escuchando en http://localhost:${PORT}`));
-  })
-  .catch(err => {
-    console.error('Error conectando a MongoDB:', err.message);
-    process.exit(1);
+// Ruta de prueba
+app.get('/', (req, res) => {
+  res.json({ 
+    message: '✅ API de Lista de Tareas funcionando correctamente',
+    endpoints: {
+      'GET /api/tasks': 'Obtener todas las tareas',
+      'GET /api/tasks/:id': 'Obtener una tarea por ID',
+      'POST /api/tasks': 'Crear una nueva tarea',
+      'PUT /api/tasks/:id': 'Actualizar una tarea',
+      'DELETE /api/tasks/:id': 'Eliminar una tarea',
+      'PATCH /api/tasks/:id/toggle': 'Cambiar estado completado/pendiente'
+    }
   });
+});
+
+// Manejo de errores
+app.use((err, req, res, next) => {
+  console.error(err.stack);
+  res.status(500).json({ error: 'Algo salió mal en el servidor' });
+});
+
+// Iniciar servidor
+app.listen(PORT, () => {
+  console.log(`🚀 Servidor corriendo en http://localhost:${PORT}`);
+});
+
+// Manejo de cierre graceful
+process.on('SIGINT', () => {
+  db.close((err) => {
+    if (err) {
+      console.error('Error al cerrar la base de datos:', err.message);
+    } else {
+      console.log('Base de datos cerrada correctamente');
+    }
+    process.exit(0);
+  });
+});
+

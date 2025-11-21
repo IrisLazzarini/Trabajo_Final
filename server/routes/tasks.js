@@ -1,95 +1,115 @@
-const express = require('express');
+import express from 'express';
+import Task from '../models/Task.js';
+
 const router = express.Router();
-const Task = require('../models/Task');
 
-// GET /tasks?search=&status=all|pending|completed
-router.get('/', async (req, res) => {
-  try {
-    const { search = '', status = 'all' } = req.query;
-    const filter = {};
-    if (search) {
-      filter.$or = [
-        { title: new RegExp(search, 'i') },
-        { description: new RegExp(search, 'i') }
-      ];
+// Obtener todas las tareas
+router.get('/', (req, res) => {
+  Task.getAll((err, tasks) => {
+    if (err) {
+      res.status(500).json({ error: 'Error al obtener las tareas' });
+    } else {
+      res.json(tasks);
     }
-    if (status === 'pending') filter.completed = false;
-    if (status === 'completed') filter.completed = true;
-
-    const tasks = await Task.find(filter).sort({ createdAt: -1 });
-    res.json(tasks);
-  } catch (err) {
-    console.error(err);
-    res.status(500).json({ error: 'Error al obtener tareas' });
-  }
+  });
 });
 
-// GET /tasks/:id
-router.get('/:id', async (req, res) => {
-  try {
-    const task = await Task.findById(req.params.id);
-    if (!task) return res.status(404).json({ error: 'Tarea no encontrada' });
-    res.json(task);
-  } catch (err) {
-    console.error(err);
-    res.status(500).json({ error: 'Error al obtener la tarea' });
-  }
+// Obtener una tarea por ID
+router.get('/:id', (req, res) => {
+  const { id } = req.params;
+  
+  Task.getById(id, (err, task) => {
+    if (err) {
+      res.status(500).json({ error: 'Error al obtener la tarea' });
+    } else if (!task) {
+      res.status(404).json({ error: 'Tarea no encontrada' });
+    } else {
+      res.json(task);
+    }
+  });
 });
 
-// POST /tasks
-router.post('/', async (req, res) => {
-  try {
-    const { title, description } = req.body;
-    if (!title || !title.trim()) return res.status(400).json({ error: 'El título es obligatorio' });
-
-    const task = new Task({ title: title.trim(), description: description || '' });
-    await task.save();
-    res.status(201).json(task);
-  } catch (err) {
-    console.error(err);
-    res.status(500).json({ error: 'Error al crear la tarea' });
+// Crear una nueva tarea
+router.post('/', (req, res) => {
+  const { title, description, priority, tags, due_date } = req.body;
+  
+  if (!title || title.trim() === '') {
+    return res.status(400).json({ error: 'El título es requerido' });
   }
+  
+  const taskData = { 
+    title: title.trim(), 
+    description: description || '',
+    priority: priority || 'media',
+    tags: tags || '',
+    due_date: due_date || null
+  };
+  
+  Task.create(taskData, (err, task) => {
+    if (err) {
+      res.status(500).json({ error: 'Error al crear la tarea' });
+    } else {
+      res.status(201).json(task);
+    }
+  });
 });
 
-// PUT /tasks/:id  (reemplaza título y descripción)
-router.put('/:id', async (req, res) => {
-  try {
-    const { title, description } = req.body;
-    if (!title || !title.trim()) return res.status(400).json({ error: 'El título es obligatorio' });
-
-    const task = await Task.findByIdAndUpdate(req.params.id, { title: title.trim(), description: description || '' }, { new: true });
-    if (!task) return res.status(404).json({ error: 'Tarea no encontrada' });
-    res.json(task);
-  } catch (err) {
-    console.error(err);
-    res.status(500).json({ error: 'Error al actualizar la tarea' });
+// Actualizar una tarea
+router.put('/:id', (req, res) => {
+  const { id } = req.params;
+  const { title, description, completed, priority, tags, due_date } = req.body;
+  
+  if (!title || title.trim() === '') {
+    return res.status(400).json({ error: 'El título es requerido' });
   }
+  
+  const taskData = {
+    title: title.trim(),
+    description: description || '',
+    completed: completed || false,
+    priority: priority || 'media',
+    tags: tags || '',
+    due_date: due_date || null
+  };
+  
+  Task.update(id, taskData, (err, task) => {
+    if (err) {
+      res.status(500).json({ error: 'Error al actualizar la tarea' });
+    } else {
+      res.json(task);
+    }
+  });
 });
 
-// PATCH /tasks/:id/toggle  (cambia completed)
-router.patch('/:id/toggle', async (req, res) => {
-  try {
-    const task = await Task.findById(req.params.id);
-    if (!task) return res.status(404).json({ error: 'Tarea no encontrada' });
-    task.completed = !task.completed;
-    await task.save();
-    res.json(task);
-  } catch (err) {
-    console.error(err);
-    res.status(500).json({ error: 'Error al alternar estado' });
-  }
+// Eliminar una tarea
+router.delete('/:id', (req, res) => {
+  const { id } = req.params;
+  
+  Task.delete(id, (err, result) => {
+    if (err) {
+      res.status(500).json({ error: 'Error al eliminar la tarea' });
+    } else if (result.changes === 0) {
+      res.status(404).json({ error: 'Tarea no encontrada' });
+    } else {
+      res.json({ message: 'Tarea eliminada exitosamente', id: result.deletedID });
+    }
+  });
 });
 
-// DELETE /tasks/:id
-router.delete('/:id', async (req, res) => {
-  try {
-    const task = await Task.findByIdAndDelete(req.params.id);
-    if (!task) return res.status(404).json({ error: 'Tarea no encontrada' });
-    res.json({ message: 'Tarea eliminada' });
-  } catch (err) {
-    console.error(err);
-    res.status(500).json({ error: 'Error al eliminar la tarea' });
-  }
+// Marcar tarea como completada/pendiente
+router.patch('/:id/toggle', (req, res) => {
+  const { id } = req.params;
+  
+  Task.toggleComplete(id, (err, task) => {
+    if (err) {
+      res.status(500).json({ error: 'Error al actualizar el estado de la tarea' });
+    } else if (!task) {
+      res.status(404).json({ error: 'Tarea no encontrada' });
+    } else {
+      res.json(task);
+    }
+  });
 });
 
-module.exports = router;
+export default router;
+
